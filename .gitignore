@@ -1,0 +1,23 @@
+# Maven build output
+/target/
+/build/
+/dist/
+
+# Local application data (may contain customer and operational records)
+/data/
+
+# IDE and editor files
+/.idea/
+/.vscode/
+*.iml
+*.ipr
+*.iws
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs and temporary files
+*.log
+*.tmp
