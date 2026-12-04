@@ -6,10 +6,13 @@ import com.comandas.domain.enums.Turno;
 import java.util.Objects;
 
 public class Garcom {
-    private final String matricula, nome, telefone;
-    private final Turno turno;
+    private String matricula;
+    private String nome;
+    private String telefone;
+    private Turno turno;
+
     private final Usuario usuario;
-    private volatile boolean ativo = true;
+    private volatile boolean ativo;
 
     public Garcom(String matricula, String nome, Turno turno, Usuario usuario) {
         this(matricula, nome, "", turno, usuario, true);
@@ -49,6 +52,26 @@ public class Garcom {
             throw new IllegalArgumentException("Telefone deve conter DDD e número (10 ou 11 dígitos).");
         return digitos;
     }
+
+    public synchronized void atualizarDados(
+        String matricula,
+        String nome,
+        String telefone,
+        Turno turno
+) {
+    if (matricula == null || matricula.isBlank()) {
+        throw new IllegalArgumentException("Matrícula obrigatória.");
+    }
+
+    if (nome == null || nome.isBlank()) {
+        throw new IllegalArgumentException("Nome obrigatório.");
+    }
+
+    this.matricula = matricula.trim();
+    this.nome = nome.trim();
+    this.telefone = validarTelefone(telefone);
+    this.turno = Objects.requireNonNull(turno, "Turno obrigatório.");
+}
 
     public String getMatricula() {
         return matricula;

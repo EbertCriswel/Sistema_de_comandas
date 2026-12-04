@@ -17,7 +17,8 @@ public class Usuario {
     private static final int TAMANHO_HASH = 256;
     private static final SecureRandom RANDOM = new SecureRandom();
     private final UUID id;
-    private final String nome, login;
+    private String nome;
+    private String login;
     private final PerfilUsuario perfil;
     private volatile boolean ativo = true;
     private volatile String credencial;
@@ -92,6 +93,11 @@ public class Usuario {
         } catch (IllegalArgumentException e) {
             return false;
         }
+    }
+
+    public synchronized void atualizarDados(String nome, String login) {
+    this.nome = texto(nome, "Nome");
+    this.login = texto(login, "Login");
     }
 
     public boolean possuiSenhaConfigurada() {

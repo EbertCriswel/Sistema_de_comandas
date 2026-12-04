@@ -46,10 +46,14 @@ public class SessaoService {
     }
 
     synchronized void removerUsuario(UUID usuarioId) {
-        if (usuarioAtual.getId().equals(usuarioId))
-            throw new IllegalStateException("Não é possível remover o usuário da sessão atual.");
-        usuarios.removeIf(usuario -> usuario.getId().equals(usuarioId));
+    if (usuarioAtual != null && usuarioAtual.getId().equals(usuarioId)) {
+        throw new IllegalStateException(
+            "Não é possível remover o usuário da sessão atual."
+        );
     }
+
+    usuarios.removeIf(usuario -> usuario.getId().equals(usuarioId));
+}
 
     public synchronized void configurarSenha(UUID usuarioId, char[] senha) {
         Usuario usuario = usuarios.stream().filter(u -> u.getId().equals(usuarioId)).findFirst()
@@ -69,8 +73,25 @@ public class SessaoService {
         return List.copyOf(usuarios);
     }
 
-    public void exigir(PerfilUsuario... permitidos) {
-        for (PerfilUsuario p : permitidos) if (usuarioAtual.getPerfil() == p) return;
-        throw new AcessoNegadoException("Perfil " + usuarioAtual.getPerfil() + " não autorizado para esta ação.");
+   public void exigir(PerfilUsuario... permitidos) {
+    Usuario atual = usuarioAtual;
+
+    if (atual == null) {
+        throw new AcessoNegadoException("Nenhum usuário autenticado.");
+    }
+
+    for (PerfilUsuario p : permitidos) {
+        if (atual.getPerfil() == p) {
+            return;
+        }
+    }
+
+    throw new AcessoNegadoException(
+        "Perfil " + atual.getPerfil() + " não autorizado para esta ação."
+    );
+}
+
+    public synchronized void encerrarSessao() {
+    usuarioAtual = null;
     }
 }

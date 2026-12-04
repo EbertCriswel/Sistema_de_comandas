@@ -55,6 +55,7 @@ public final class SistemaComandasApplication extends Application {
     private Button inativarFuncionario;
     private ListView<String> relatorioLista;
     private ListView<String> auditoriaLista;
+    private String matriculaOriginalEdicao;
 
     @Override
     public void start(Stage primaryStage) {
@@ -86,17 +87,20 @@ public final class SistemaComandasApplication extends Application {
         entrar.getStyleClass().add("button-primary");
         entrar.setMaxWidth(Double.MAX_VALUE);
         entrar.setOnAction(event -> {
-            char[] credencial = senha.getText().toCharArray();
-            try {
+    char[] credencial = senha.getText().toCharArray();
+
+    try {
+        Usuario autenticado =
                 app.sessao().autenticar(login.getText(), credencial);
-                mostrarSistema();
-            } catch (RuntimeException exception) {
-                mostrarErro(exception);
-            } finally {
-                java.util.Arrays.fill(credencial, '\0');
-                senha.clear();
-            }
-        });
+        mostrarSistema();
+
+    } catch (RuntimeException exception) {
+        mostrarErro(exception);
+    } finally {
+        java.util.Arrays.fill(credencial, '\0');
+        senha.clear();
+    }
+});
         senha.setOnAction(event -> entrar.fire());
         VBox card = new VBox(14, marcaLogin(), labelLogin("Acesso da equipe"),
                 labelLoginSecundario("Use o login criado pelo gerente e a senha definida para sua conta."),
@@ -177,9 +181,18 @@ public final class SistemaComandasApplication extends Application {
     }
 
     private void sair() {
+    try {
         app.persistir();
-        mesaSelecionada = null;
-        stage.setScene(criarScene(telaLogin()));
+    } catch (RuntimeException exception) {
+        mostrarErro(exception);
+        return;
+    }
+
+    mesaSelecionada = null;
+
+    app.sessao().encerrarSessao();
+
+    stage.setScene(criarScene(telaLogin()));
     }
 
     private Parent criarInterface() {
@@ -604,9 +617,83 @@ public final class SistemaComandasApplication extends Application {
         tabelaUsuarios.setPlaceholder(new Label("Nenhum funcionário encontrado. Ajuste os filtros ou cadastre um novo."));
         tabelaUsuarios.setMinHeight(180);
         tabelaUsuarios.setPrefHeight(290);
-        tabelaUsuarios.getSelectionModel().selectedItemProperty().addListener((observable, anterior, selecionado) ->
-                atualizarAcoesFuncionario(selecionado));
         redefinirSenhaFuncionario = new Button("Redefinir senha do selecionado");
+        Button salvarAlteracoes = new Button("Salvar alterações do garçom");
+salvarAlteracoes.getStyleClass().add("button-primary");
+salvarAlteracoes.setDisable(true);
+
+
+salvarAlteracoes.setOnAction(event -> {
+
+    if (matriculaOriginalEdicao == null) {
+        mostrarErro(new IllegalArgumentException(
+                "Selecione um garçom para editar."
+        ));
+        return;
+    }
+
+    String matriculaAnterior = matriculaOriginalEdicao;
+
+    boolean salvo = executar(() ->
+            app.catalogoService().atualizarGarcom(
+            matriculaOriginalEdicao,
+            matricula.getText(),
+            nome.getText(),
+            login.getText(),
+            telefone.getText(),
+            turno.getValue()
+    )
+    );
+
+    if (salvo) {
+
+        // Atualiza a tabela de funcionários.
+        atualizarFuncionarios();
+
+        // Atualiza a tabela específica de garçons.
+        tabelaGarcons.setItems(
+                FXCollections.observableArrayList(
+                        app.catalogoService().garçons()
+                )
+        );
+
+        // Atualiza os dados dos seletores do salão.
+        seletorGarcom.setItems(
+                FXCollections.observableArrayList(
+                        app.catalogoService().garçons()
+                                .stream()
+                                .filter(Garcom::isAtivo)
+                                .toList()
+                )
+        );
+
+        // Atualiza o resumo e os dados visuais.
+        resumoFuncionarios.setText(
+                "%d funcionários cadastrados   ·   %d ativos   ·   %d aguardando senha"
+                        .formatted(
+                                app.sessao().usuarios().size(),
+                                app.sessao().usuarios().stream()
+                                        .filter(Usuario::isAtivo).count(),
+                                app.sessao().usuarios().stream()
+                                        .filter(Usuario::isAtivo)
+                                        .filter(u -> !u.possuiSenhaConfigurada())
+                                        .count()
+                        )
+        );
+
+        // Finaliza a edição.
+        matriculaOriginalEdicao = null;
+
+        tabelaUsuarios.getSelectionModel().clearSelection();
+
+        matricula.clear();
+        telefone.clear();
+        turno.setValue(null);
+
+        salvarAlteracoes.setDisable(true);
+    }
+});
+
         redefinirSenhaFuncionario.getStyleClass().add("button-secondary");
         redefinirSenhaFuncionario.setDisable(true);
         redefinirSenhaFuncionario.setOnAction(event -> {
@@ -639,19 +726,74 @@ public final class SistemaComandasApplication extends Application {
         atualizarFuncionarios();
         Label fluxo = new Label("O funcionário usa o login e a senha inicial que você definir; anote e entregue a senha a ele. Selecione GARÇOM para incluir matrícula, telefone e turno no mesmo cadastro.");
         fluxo.getStyleClass().add("page-subtitle");
-        VBox formulario = new VBox(10, fluxo, dadosBasicos, dadosGarcom, dadosSenha,
-                criar, redefinirSenhaFuncionario);
+        VBox formulario = new VBox(
+        10,
+        fluxo,
+        dadosBasicos,
+        dadosGarcom,
+        dadosSenha,
+        criar,
+        salvarAlteracoes,
+        redefinirSenhaFuncionario
+    );
         formulario.getStyleClass().add("employee-form");
         TitledPane editorFuncionario = new TitledPane("Cadastrar funcionário ou definir senha", formulario);
         editorFuncionario.setExpanded(false);
         editorFuncionario.getStyleClass().add("employee-editor");
+        
+tabelaUsuarios.getSelectionModel()
+        .selectedItemProperty()
+        .addListener((observable, anterior, selecionado) -> {
+
+            atualizarAcoesFuncionario(selecionado);
+
+            matriculaOriginalEdicao = null;
+            salvarAlteracoes.setDisable(true);
+
+            if (selecionado == null) {
+                return;
+            }
+
+            editorFuncionario.setExpanded(true);
+
+            nome.setText(selecionado.getNome());
+            login.setText(selecionado.getLogin());
+            perfil.setValue(selecionado.getPerfil());
+
+            Garcom garcom = app.catalogoService().garçons()
+                    .stream()
+                    .filter(g -> g.getUsuario().getId()
+                            .equals(selecionado.getId()))
+                    .findFirst()
+                    .orElse(null);
+
+            if (garcom != null) {
+                matricula.setText(garcom.getMatricula());
+                telefone.setText(garcom.getTelefone());
+                turno.setValue(garcom.getTurno());
+
+                // Guarda a matrícula original.
+                matriculaOriginalEdicao = garcom.getMatricula();
+
+                salvarAlteracoes.setDisable(false);
+
+            } else {
+                matricula.clear();
+                telefone.clear();
+                turno.setValue(null);
+            }
+
+            senha.clear();
+            confirmarSenha.clear();
+        });
+
         HBox acoes = new HBox(8, inativarFuncionario);
         acoes.setAlignment(Pos.CENTER_LEFT);
         pane.getChildren().addAll(titulo, explicacao, resumo, filtrosFuncionarios, tabelaUsuarios,
                 acoes, editorFuncionario);
         return pane;
     }
-
+    
     private Parent painelRelatorios() {
         VBox pane = managementPane();
         HBox heading = new HBox();
@@ -694,23 +836,65 @@ public final class SistemaComandasApplication extends Application {
                 + app.sessao().usuarioAtual().getPerfil());
         atualizarMesas();
         atualizarComanda();
-        if (tabelaProdutos != null) tabelaProdutos.setItems(FXCollections.observableArrayList(app.catalogoService().produtos()));
-        if (tabelaMesas != null) tabelaMesas.setItems(FXCollections.observableArrayList(app.catalogoService().mesas()));
-        if (tabelaGarcons != null) tabelaGarcons.setItems(FXCollections.observableArrayList(app.catalogoService().garçons()));
-        if (tabelaClientes != null) tabelaClientes.setItems(FXCollections.observableArrayList(app.catalogoService().clientes()));
-        if (tabelaUsuarios != null) atualizarFuncionarios();
+        if (tabelaProdutos != null) {
+    tabelaProdutos.setItems(FXCollections.observableArrayList(
+            app.catalogoService().produtos()
+    ));
+    tabelaProdutos.refresh();
+}
+
+if (tabelaMesas != null) {
+    tabelaMesas.setItems(FXCollections.observableArrayList(
+            app.catalogoService().mesas()
+    ));
+    tabelaMesas.refresh();
+}
+
+if (tabelaGarcons != null) {
+    tabelaGarcons.setItems(FXCollections.observableArrayList(
+            app.catalogoService().garçons()
+    ));
+    tabelaGarcons.refresh();
+}
+
+if (tabelaClientes != null) {
+    tabelaClientes.setItems(FXCollections.observableArrayList(
+            app.catalogoService().clientes()
+    ));
+    tabelaClientes.refresh();
+}
+
+if (tabelaUsuarios != null) {
+    atualizarFuncionarios();
+    tabelaUsuarios.refresh();
+}
         if (gerencia && relatorioLista != null) atualizarRelatorios();
     }
 
     private void atualizarFuncionarios() {
-        List<Usuario> usuarios = app.sessao().usuarios();
-        long ativos = usuarios.stream().filter(Usuario::isAtivo).count();
-        long semSenha = usuarios.stream().filter(Usuario::isAtivo)
-                .filter(usuario -> !usuario.possuiSenhaConfigurada()).count();
-        resumoFuncionarios.setText("%d funcionários cadastrados   ·   %d ativos   ·   %d aguardando senha"
-                .formatted(usuarios.size(), ativos, semSenha));
-        filtrarFuncionarios();
-    }
+
+    List<Usuario> usuarios = app.sessao().usuarios();
+
+    long ativos = usuarios.stream()
+            .filter(Usuario::isAtivo)
+            .count();
+
+    long semSenha = usuarios.stream()
+            .filter(Usuario::isAtivo)
+            .filter(usuario -> !usuario.possuiSenhaConfigurada())
+            .count();
+
+    resumoFuncionarios.setText(
+            "%d funcionários cadastrados   ·   %d ativos   ·   %d aguardando senha"
+                    .formatted(usuarios.size(), ativos, semSenha)
+    );
+
+    filtrarFuncionarios();
+
+if (tabelaUsuarios != null) {
+    tabelaUsuarios.refresh();
+}
+}
 
     private void filtrarFuncionarios() {
         if (tabelaUsuarios == null || buscaFuncionarios == null || filtroPerfilFuncionarios == null) return;

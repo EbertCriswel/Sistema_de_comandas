@@ -65,6 +65,103 @@ public class CatalogoService {
         return g;
     }
 
+
+
+public synchronized void atualizarGarcom(
+        String matriculaAtual,
+        String novaMatricula,
+        String nome,
+        String login,
+        String telefone,
+        Turno turno
+) {
+    gerente();
+
+    if (matriculaAtual == null || matriculaAtual.isBlank()) {
+        throw new RegraNegocioException("Matrícula atual obrigatória.");
+    }
+
+    String antiga = matriculaAtual.trim();
+
+    Garcom garcom = garçons.buscar(antiga)
+            .orElseThrow(() ->
+                    new EntidadeNaoEncontradaException("Garçom não encontrado.")
+            );
+
+    String nova = novaMatricula == null ? "" : novaMatricula.trim();
+
+    if (nova.isBlank()) {
+        throw new RegraNegocioException("Nova matrícula obrigatória.");
+    }
+
+    Garcom existente = garçons.buscar(nova).orElse(null);
+
+    if (existente != null && existente != garcom) {
+        throw new RegraNegocioException(
+                "A nova matrícula já pertence a outro funcionário."
+        );
+    }
+
+    // Guarda os dados anteriores para permitir rollback.
+    String nomeAnterior = garcom.getNome();
+    String telefoneAnterior = garcom.getTelefone();
+    Turno turnoAnterior = garcom.getTurno();
+    String loginAnterior = garcom.getUsuario().getLogin();
+
+    try {
+        // Atualiza o mesmo objeto Garcom.
+        garcom.atualizarDados(
+                nova,
+                nome,
+                telefone,
+                turno
+        );
+
+        // Atualiza o mesmo objeto Usuario, sem criar outro.
+        garcom.getUsuario().atualizarDados(
+                nome,
+                login
+        );
+
+        // Atualiza a chave no repositório, se a matrícula mudou.
+        garçons.salvar(garcom);
+
+        log(
+                "Garcom",
+                garcom.getUsuario().getId(),
+                "ATUALIZACAO",
+                "Garçom atualizado: matrícula " + antiga + " -> " + nova
+        );
+
+    } catch (RuntimeException exception) {
+
+        // Restaura os dados do Garcom.
+        garcom.atualizarDados(
+                antiga,
+                nomeAnterior,
+                telefoneAnterior,
+                turnoAnterior
+        );
+
+        // Restaura os dados do Usuario.
+        garcom.getUsuario().atualizarDados(
+                nomeAnterior,
+                loginAnterior
+        );
+
+        // Tenta restaurar também a chave do repositório.
+        try {
+            garçons.salvar(garcom);
+        } catch (RuntimeException rollbackException) {
+            exception.addSuppressed(rollbackException);
+        }
+
+        throw exception;
+    }
+}
+
+
+
     public synchronized Usuario cadastrarUsuario(String nome, String login, PerfilUsuario perfil, char[] senha) {
         gerente();
         Usuario usuario = new Usuario(nome, login, perfil);
