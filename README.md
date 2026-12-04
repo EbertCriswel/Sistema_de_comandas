@@ -19,6 +19,19 @@ O primeiro acesso solicita que um GERENTE/ADMIN ativo defina uma senha e entra d
 
 O painel **Salão** prioriza o fluxo diário: mesas em cards com estados visuais, seleção da mesa, resumo da comanda, inclusão rápida de produtos e ações de pagamento. A aba **Gestão** reúne cardápio, cadastros, relatórios e auditoria e fica disponível para GERENTE/ADMIN. Clientes são opcionais ao abrir uma comanda; clientes associados acumulam 1 ponto por real completo somente após o fechamento, sem resgate nesta versão.
 
+## Funcionalidades e requisitos de negócio
+
+- **Mesas e atendimento:** mesas têm número único positivo, localização, capacidade e inativação lógica. O estado mostrado no salão é derivado: `LIVRE`, `OCUPADA` ou `INATIVA`. Só é permitido abrir comanda em mesa e com garçom ativos, e cada mesa pode ter no máximo uma comanda aberta, inclusive em operações concorrentes.
+- **Comandas e pedidos:** uma comanda pertence a uma mesa e a um garçom, com cliente opcional. Seu ciclo é `ABERTA` → `FECHADA` ou `CANCELADA`; estados finais não podem ser reabertos. Pedidos e itens só podem ser alterados enquanto a comanda está aberta; pedidos cancelados são preservados com estado `CANCELADO`. O preço unitário é congelado no momento em que o item é lançado e apenas produtos ativos podem ser adicionados.
+- **Fechamento e pagamentos:** o pagamento é único por comanda, sem pagamento parcial nem troco. São aceitas as formas `PIX`, `CARTAO` e `DINHEIRO`; o valor deve corresponder exatamente ao total. O pagamento começa `PENDENTE` e precisa ser confirmado como `PAGO` para fechar uma comanda com total maior que zero. Se o total mudar com pagamento pendente, esse pagamento é cancelado e deve ser refeito. Cancelar comanda exige motivo e perfil GERENTE/ADMIN.
+- **Cardápio e clientes:** produtos têm nome, descrição, categoria (`PRATO`, `BEBIDA`, `SOBREMESA` ou `OUTRO`), preço positivo e inativação lógica. Alterar preço exige GERENTE/ADMIN e gera auditoria. Clientes exigem CPF válido e único, e-mail válido e único, telefone com DDD e consentimento LGPD; o cadastro é opcional para atendimento. Garçons também exigem telefone com DDD e 10 ou 11 dígitos nos novos cadastros.
+- **Fidelidade:** cliente associado acumula um ponto por real completo do total da comanda, creditado uma única vez após fechamento bem-sucedido e registrado na auditoria. Não há resgate de pontos nesta versão.
+- **Perfis e permissões:** `GARCOM` abre comandas e lança pedidos; `CAIXA` registra/confirma pagamentos e fecha comandas; `GERENTE` e `ADMIN` podem executar as ações gerenciais, incluindo cancelamentos, cadastros, inativações, alteração de preços, relatórios e auditoria. Os serviços aplicam as permissões e rejeitam acesso não autorizado.
+- **Relatórios e auditoria:** faturamento, produtos vendidos e desempenho por garçom consideram somente comandas `FECHADA`, ignoram comandas e pedidos cancelados e filtram pelo horário de encerramento. Os agrupamentos usam IDs ou matrícula, não apenas nomes. A auditoria é imutável e registra usuário, data/hora, entidade, ação e resumo das operações críticas.
+- **Persistência local:** os repositórios trabalham em memória durante a execução e o JSON `data/comandas.json` mantém os dados entre inicializações. Se o arquivo não existir, a aplicação cria dados demonstrativos e grava um novo arquivo local. `data/` é ignorado pelo Git para evitar publicar dados operacionais ou pessoais da instalação.
+
+Os estados de domínio são representados por enums: comandas `ABERTA`/`FECHADA`/`CANCELADA`, pedidos `ATIVO`/`CANCELADO`, pagamentos `PENDENTE`/`PAGO`/`CANCELADO`, além de perfis, formas de pagamento, turnos e categorias definidos na especificação. Regras detalhadas e restrições da arquitetura estão em [`Especificacoes/spec.md`](Especificacoes/spec.md).
+
 ## Arquitetura
 ```text
 src/main/java/com/comandas/
@@ -34,15 +47,17 @@ As entidades protegem estados e invariantes (valores monetários com `BigDecimal
 
 ### Cobertura de regras
 
-- **RN-01/02/09**: `Mesa` valida número, localização, capacidade e inativação; `CatalogoService` verifica unicidade e bloqueia inativar mesa com comanda aberta.
+- **RN-01/02/09**: `Mesa` valida número, localização, capacidade e inativação; `CatalogoService` verifica unicidade e bloqueia inativar mesa com comanda aberta. Mesas, produtos e garçons usam inativação lógica.
 - **RN-03/04/05**: abertura valida mesa/garçom ativos, usa lock por mesa; `Comanda` protege transições finais.
 - **RN-06/07/15/16/18**: `Comanda`, `Pedido` e `ItemPedido` protegem estado aberto, cancelamento lógico, preço congelado, quantidade, produto ativo e cálculo dos totais.
-- **RN-08/10/11/19/20/21**: `ComandaService` verifica perfis; `Comanda` e `Pagamento` validam motivo, pagamento único, valor exato, total não zero e invalidação de pagamento pendente após mudança do total.
-- **RN-12/13**: `Cliente` valida CPF e consentimento; `InMemoryClienteRepository` impõe unicidade de CPF/e-mail.
+- **RN-08/10/11/19/20/21**: `ComandaService` verifica perfis; `Comanda` e `Pagamento` validam motivo, pagamento único, situação paga, valor exato, total não zero e invalidação de pagamento pendente após mudança do total.
+- **RN-12/13/22**: `Cliente` valida CPF, e-mail, telefone e consentimento; repositórios impõem unicidade de CPF/e-mail. Novos clientes e garçons exigem telefone com DDD.
 - **RN-14/17**: `AuditoriaLog` não tem mutadores; serviços registram operações críticas e somente GERENTE/ADMIN podem alterar preço.
-- **RN-22/23/24**: novos clientes e garçons exigem telefone válido; produtos registram descrição/categoria; pontos são creditados após fechar e ficam auditados.
+- **RN-23/24**: produtos registram descrição/categoria; pontos são creditados após fechar e ficam auditados.
 - **RN-25/26/27**: login obrigatório, senha protegida com PBKDF2 e salt, primeiro acesso e gestão de contas restritos a GERENTE/ADMIN.
+- **RN-28**: cadastro de garçom e conta de acesso acontece em uma única operação; a UI confirma a senha inicial e permite redefinição gerencial.
 - **D-12 e permissões**: `RelatorioService` filtra comandas fechadas pelo período de encerramento, ignora pedidos cancelados e exige GERENTE/ADMIN.
+
 
 ## Roteiro de demonstração
 
