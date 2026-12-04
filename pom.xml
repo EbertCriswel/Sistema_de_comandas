@@ -58,7 +58,7 @@
                 <artifactId>javafx-maven-plugin</artifactId>
                 <version>0.0.8</version>
                 <configuration>
-                    <mainClass>com.comandas.ui.SistemaComandasApp</mainClass>
+                    <mainClass>com.comandas/com.comandas.ui.SistemaComandasApp</mainClass>
                 </configuration>
             </plugin>
         </plugins>

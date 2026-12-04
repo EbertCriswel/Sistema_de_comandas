@@ -38,8 +38,12 @@ public class CatalogoService {
     }
 
     public Produto cadastrarProduto(String nome, BigDecimal preco) {
+        return cadastrarProduto(nome, "", CategoriaProduto.OUTRO, preco);
+    }
+
+    public Produto cadastrarProduto(String nome, String descricao, CategoriaProduto categoria, BigDecimal preco) {
         gerente();
-        Produto p = new Produto(nome, preco);
+        Produto p = new Produto(nome, descricao, categoria, preco);
         produtos.salvar(p);
         return p;
     }
@@ -51,10 +55,49 @@ public class CatalogoService {
     }
 
     public Garcom cadastrarGarcom(String matricula, String nome, Turno turno, Usuario usuario) {
+        return cadastrarGarcom(matricula, nome, "", turno, usuario);
+    }
+
+    public synchronized Garcom cadastrarGarcom(String matricula, String nome, String telefone, Turno turno, Usuario usuario) {
         gerente();
-        Garcom g = new Garcom(matricula, nome, turno, usuario);
+        Garcom g = new Garcom(matricula, nome, telefone, turno, usuario);
         garçons.salvar(g);
         return g;
+    }
+
+    public synchronized Usuario cadastrarUsuario(String nome, String login, PerfilUsuario perfil, char[] senha) {
+        gerente();
+        Usuario usuario = new Usuario(nome, login, perfil);
+        usuario.configurarSenha(senha);
+        sessao.adicionarUsuario(usuario);
+        return usuario;
+    }
+
+    public synchronized Usuario cadastrarFuncionario(String nome, String login, PerfilUsuario perfil, char[] senha,
+                                                       String matricula, String telefone, Turno turno) {
+        gerente();
+        Usuario usuario = new Usuario(nome, login, perfil);
+        usuario.configurarSenha(senha);
+        Garcom garcom = null;
+        if (perfil == PerfilUsuario.GARCOM) {
+            garcom = new Garcom(matricula, nome, telefone, turno, usuario);
+            if (garçons.buscar(matricula.trim()).isPresent())
+                throw new IllegalArgumentException("Matrícula de garçom já cadastrada.");
+        }
+
+        sessao.adicionarUsuario(usuario);
+        try {
+            if (garcom != null) garçons.salvar(garcom);
+        } catch (RuntimeException exception) {
+            sessao.removerUsuario(usuario.getId());
+            throw exception;
+        }
+        return usuario;
+    }
+
+    public void alterarSenhaUsuario(UUID usuarioId, char[] senha) {
+        gerente();
+        sessao.configurarSenha(usuarioId, senha);
     }
 
     public void alterarPreco(UUID id, BigDecimal valor) {
@@ -76,7 +119,19 @@ public class CatalogoService {
         gerente();
         Garcom g = garçons.buscar(matricula).orElseThrow(() -> new EntidadeNaoEncontradaException("Garçom não encontrado."));
         g.inativar();
+        g.getUsuario().inativar();
         log("Garcom", g.getUsuario().getId(), "INATIVACAO", "Garçom inativado: " + matricula);
+    }
+
+    public void inativarUsuario(UUID usuarioId) {
+        gerente();
+        Usuario usuario = sessao.usuarios().stream().filter(u -> u.getId().equals(usuarioId)).findFirst()
+                .orElseThrow(() -> new EntidadeNaoEncontradaException("Funcionário não encontrado."));
+        if (sessao.usuarioAtual().getId().equals(usuarioId))
+            throw new RegraNegocioException("Não é possível inativar a própria conta durante esta sessão.");
+        usuario.inativar();
+        garçons.listar().stream().filter(g -> g.getUsuario().getId().equals(usuarioId)).forEach(Garcom::inativar);
+        log("Usuario", usuarioId, "INATIVACAO_ACESSO", "Acesso inativado para " + usuario.getNome());
     }
 
     public void inativarMesa(int numero) {

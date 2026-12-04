@@ -22,7 +22,7 @@ public final class DataSeeder {
                             JsonDatabase bancoJson) {
         public void persistir() {
             if (bancoJson != null) {
-                bancoJson.salvar(usuarios, mesas, garçons, clientes, produtos, comandas, auditoria);
+                bancoJson.salvar(sessao.usuarios(), mesas, garçons, clientes, produtos, comandas, auditoria);
             }
         }
     }
@@ -74,18 +74,18 @@ public final class DataSeeder {
         Usuario gerente = new Usuario("Daniel Lima", "gerente", PerfilUsuario.GERENTE);
         Usuario admin = new Usuario("Equipe Administrativa", "admin", PerfilUsuario.ADMIN);
         List<Usuario> usuarios = List.of(uGarcom, uGarcom2, caixa, gerente, admin);
-        Garcom g1 = new Garcom("G001", "Ana Ribeiro", Turno.MANHA, uGarcom);
-        Garcom g2 = new Garcom("G002", "Bruno Costa", Turno.NOITE, uGarcom2);
+        Garcom g1 = new Garcom("G001", "Ana Ribeiro", "(11) 99999-1001", Turno.MANHA, uGarcom);
+        Garcom g2 = new Garcom("G002", "Bruno Costa", "(11) 99999-1002", Turno.NOITE, uGarcom2);
         garçons.salvar(g1);
         garçons.salvar(g2);
         for (int i = 1; i <= 8; i++) mesas.salvar(new Mesa(i, i <= 4 ? "Salão principal" : "Varanda", i <= 4 ? 4 : 2));
         mesas.buscar(8).orElseThrow().inativar(false);
-        Cliente cliente = new Cliente("Mariana Oliveira", "52998224725", "mariana@example.com", true);
+        Cliente cliente = new Cliente("Mariana Oliveira", "52998224725", "(11) 98888-1001", "mariana@example.com", true);
         clientes.salvar(cliente);
-        Produto cafe = new Produto("Café coado", new BigDecimal("6.50"));
-        Produto suco = new Produto("Suco natural", new BigDecimal("11.00"));
-        Produto sanduiche = new Produto("Sanduíche da casa", new BigDecimal("24.90"));
-        Produto agua = new Produto("Água mineral", new BigDecimal("5.00"));
+        Produto cafe = new Produto("Café coado", "Café filtrado na hora.", CategoriaProduto.BEBIDA, new BigDecimal("6.50"));
+        Produto suco = new Produto("Suco natural", "Suco natural da fruta.", CategoriaProduto.BEBIDA, new BigDecimal("11.00"));
+        Produto sanduiche = new Produto("Sanduíche da casa", "Sanduíche artesanal preparado na hora.", CategoriaProduto.PRATO, new BigDecimal("24.90"));
+        Produto agua = new Produto("Água mineral", "Garrafa 500 ml.", CategoriaProduto.BEBIDA, new BigDecimal("5.00"));
         for (Produto p : List.of(cafe, suco, sanduiche, agua)) produtos.salvar(p);
 
         Comanda aberta = new Comanda(mesas.buscar(1).orElseThrow(), g1, cliente);
@@ -100,6 +100,8 @@ public final class DataSeeder {
         pagamento.confirmar(caixa);
         fechada.registrarPagamento(pagamento);
         fechada.fechar();
+        int pontosDemonstrativos = fechada.calcularTotal().setScale(0, java.math.RoundingMode.FLOOR).intValueExact();
+        cliente.adicionarPontosFidelidade(pontosDemonstrativos);
         comandas.salvar(fechada);
         Comanda cancelada = new Comanda(mesas.buscar(6).orElseThrow(), g1, null);
         cancelada.cancelar("Registro demonstrativo cancelado");
@@ -108,6 +110,8 @@ public final class DataSeeder {
         auditoria.salvar(new AuditoriaLog(caixa, "Comanda", fechada.getId(), "REGISTRO_PAGAMENTO", "Pagamento PIX registrado."));
         auditoria.salvar(new AuditoriaLog(caixa, "Comanda", fechada.getId(), "CONFIRMACAO_PAGAMENTO", "Pagamento PIX confirmado."));
         auditoria.salvar(new AuditoriaLog(gerente, "Comanda", fechada.getId(), "FECHAMENTO", "Comanda histórica fechada para demonstração."));
+        auditoria.salvar(new AuditoriaLog(gerente, "Cliente", cliente.getId(), "PONTOS_FIDELIDADE",
+                pontosDemonstrativos + " pontos demonstrativos acumulados pela comanda fechada."));
         auditoria.salvar(new AuditoriaLog(gerente, "Comanda", cancelada.getId(), "CANCELAMENTO", "Comanda demonstrativa cancelada."));
         return usuarios;
     }

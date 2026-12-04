@@ -201,6 +201,82 @@ class ComandaServiceTest {
     }
 
     @Test
+    void senhaDeUsuarioAutenticaEPermaneceProtegida() {
+        sessao.definirUsuario(gerente);
+        char[] senha = "senha-segura-123".toCharArray();
+        Usuario novo = catalogo.cadastrarUsuario("Novo Garçom", "novo.garcom", PerfilUsuario.GARCOM, senha);
+        assertTrue(novo.possuiSenhaConfigurada());
+        assertFalse(novo.getCredencialPersistida().contains("senha-segura-123"));
+        assertThrows(AcessoNegadoException.class,
+                () -> sessao.autenticar("novo.garcom", "incorreta-123".toCharArray()));
+        assertSame(novo, sessao.autenticar("NOVO.GARCOM", "senha-segura-123".toCharArray()));
+        sessao.definirUsuario(gerente);
+        assertThrows(IllegalArgumentException.class, () -> catalogo.cadastrarGarcom(
+                "G-03", "Novo Garçom", "", Turno.TARDE, novo));
+        Garcom garcom = catalogo.cadastrarGarcom("G-03", "Novo Garçom", "(11) 99999-1234", Turno.TARDE, novo);
+        assertEquals("11999991234", garcom.getTelefone());
+    }
+
+    @Test
+    void cadastroUnicoDeFuncionarioCriaAcessoEScadastroDeGarcomVinculados() {
+        sessao.definirUsuario(gerente);
+        int usuariosAntes = sessao.usuarios().size();
+        Usuario novo = catalogo.cadastrarFuncionario("João Santos", "joao.santos", PerfilUsuario.GARCOM,
+                "senha-inicial-123".toCharArray(), "G-10", "(11) 99999-1010", Turno.TARDE);
+
+        assertEquals(usuariosAntes + 1, sessao.usuarios().size());
+        Garcom garcom = catalogo.garçons().stream()
+                .filter(g -> g.getMatricula().equals("G-10")).findFirst().orElseThrow();
+        assertSame(novo, garcom.getUsuario());
+        assertEquals("João Santos", garcom.getNome());
+        assertSame(novo, sessao.autenticar("joao.santos", "senha-inicial-123".toCharArray()));
+    }
+
+    @Test
+    void cadastroInvalidoDeGarcomNaoDeixaAcessoOrfaoEInativacaoBloqueiaLogin() {
+        sessao.definirUsuario(gerente);
+        int usuariosAntes = sessao.usuarios().size();
+        assertThrows(IllegalArgumentException.class, () -> catalogo.cadastrarFuncionario(
+                "Novo Garçom", "novo.garcom", PerfilUsuario.GARCOM,
+                "senha-inicial-123".toCharArray(), "G-11", "", Turno.TARDE));
+        assertEquals(usuariosAntes, sessao.usuarios().size());
+        assertTrue(catalogo.garçons().stream().noneMatch(g -> g.getMatricula().equals("G-11")));
+
+        Usuario novo = catalogo.cadastrarFuncionario("Novo Garçom", "novo.garcom", PerfilUsuario.GARCOM,
+                "senha-inicial-123".toCharArray(), "G-11", "(11) 99999-1011", Turno.TARDE);
+        catalogo.inativarUsuario(novo.getId());
+        assertFalse(novo.isAtivo());
+        assertFalse(catalogo.garçons().stream().filter(g -> g.getMatricula().equals("G-11"))
+                .findFirst().orElseThrow().isAtivo());
+        assertThrows(AcessoNegadoException.class,
+                () -> sessao.autenticar("novo.garcom", "senha-inicial-123".toCharArray()));
+    }
+
+    @Test
+    void acumulaPontosSomenteAoFecharComandaVinculadaAoCliente() {
+        Cliente cliente = new Cliente("Mariana", "52998224725", "(11) 98888-1000", "maria@example.com", true);
+        clientes.salvar(cliente);
+        Comanda comanda = service.abrir(1, "G-01", cliente);
+        Pedido pedido = service.adicionarPedido(comanda.getId());
+        service.adicionarItem(comanda.getId(), pedido.getId(), cafe.getId(), 1);
+        assertEquals(0, cliente.getPontosFidelidade());
+
+        pagarEFechar(comanda);
+
+        assertEquals(6, cliente.getPontosFidelidade());
+        assertTrue(auditoria.listar().stream().anyMatch(log ->
+                log.getEntidadeId().equals(comanda.getId()) && log.getAcao().equals("PONTOS_FIDELIDADE")));
+    }
+
+    @Test
+    void novosCadastrosExigemTelefoneValido() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new Cliente("Mariana", "52998224725", "", "maria@example.com", true));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Garcom("G-03", "Novo", "", Turno.TARDE, userGarcom));
+    }
+
+    @Test
     void relatorioIgnoraCanceladasEAgrupaPorMatriculaMesmoComNomesIguais() {
         Comanda a = criarComandaComItem(1);
         pagarEFechar(a);

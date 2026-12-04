@@ -1,4 +1,4 @@
-# Especificação — Sistema de Comandas (v1.2)
+# Especificação — Sistema de Comandas (v1.3)
 
 Java puro (POO) com GUI de demonstração. Esta especificação é a fonte única de requisitos do projeto.
 
@@ -15,7 +15,7 @@ Construir um sistema funcional, limpo, modular e testável contendo:
 
 1. **Domínio, regras de negócio e persistência** em Java puro, sem Spring e sem frameworks web.
 2. **GUI de demonstração** simples, limpa e responsiva, focada em mostrar as regras funcionando.
-3. **Persistência adaptável**: repositórios em memória (padrão, com dados iniciais) e suporte opcional a PostgreSQL/JDBC via variável de ambiente `DATABASE_URL`. O sistema nunca deve falhar por não haver banco configurado.
+3. **Persistência local**: repositórios em memória durante a execução e arquivo JSON local (`data/comandas.json`) para salvar e restaurar os dados entre inicializações. A aplicação funciona sem serviço de banco de dados externo.
 
 Restrições obrigatórias:
 
@@ -39,6 +39,7 @@ Restrições obrigatórias:
 | `FormaPagamento` | `PIX`, `CARTAO`, `DINHEIRO` |
 | `SituacaoPagamento` | `PENDENTE`, `PAGO`, `CANCELADO` |
 | `Turno` | `MANHA`, `TARDE`, `NOITE`, `MADRUGADA` |
+| `CategoriaProduto` | `PRATO`, `BEBIDA`, `SOBREMESA`, `OUTRO` |
 
 **Estado de exibição da mesa** (`LIVRE`, `OCUPADA`, `INATIVA`) é **derivado**, não armazenado:
 - `INATIVA`: `ativo == false`.
@@ -53,11 +54,11 @@ Identificadores: `UUID` para `Usuario`, `Cliente`, `Produto`, `Comanda`, `Pedido
 
 | Entidade | Atributos principais |
 |---|---|
-| `Usuario` | `id`, `nome`, `login` (único), `perfil`, `ativo` |
+| `Usuario` | `id`, `nome`, `login` (único), credencial protegida (opcional antes da configuração inicial), `perfil`, `ativo` |
 | `Mesa` | `numero`, `localizacao`, `capacidade`, `ativo` |
-| `Garcom` | `matricula` (única), `nome`, `turno`, `ativo`, `usuario` (obrigatório, com perfil `GARCOM`) |
-| `Cliente` | `id`, `nome`, `cpf`, `email`, `consentimentoLgpd`, `dataConsentimento` |
-| `Produto` | `id`, `nome`, `preco`, `ativo` |
+| `Garcom` | `matricula` (única), `nome`, `telefone`, `turno`, `ativo`, `usuario` (obrigatório, com perfil `GARCOM`) |
+| `Cliente` | `id`, `nome`, `cpf`, `telefone`, `email`, `consentimentoLgpd`, `dataConsentimento`, `pontosFidelidade` |
+| `Produto` | `id`, `nome`, `descricao`, `categoria`, `preco`, `ativo` |
 | `Comanda` | `id`, `mesa`, `garcom`, `cliente` (opcional), `status`, `pedidos`, `pagamento` (opcional), `abertaEm`, `encerradaEm`, `motivoCancelamento` |
 | `Pedido` | `id`, `status`, `itens`, `criadoEm` |
 | `ItemPedido` | `id`, `produto`, `quantidade`, `valorUnitario` (congelado) |
@@ -76,6 +77,9 @@ Identificadores: `UUID` para `Usuario`, `Cliente`, `Produto`, `Comanda`, `Pedido
 - **RN-12**: `Cliente` exige CPF de 11 dígitos numéricos (único) e e-mail único e válido. A validação de CPF deve incluir os dígitos verificadores.
 - **RN-13**: `Cliente` exige `consentimentoLgpd == true` e registra a data/hora do consentimento (`Instant`) no cadastro.
 - **RN-17**: `Produto` exige nome não vazio e preço `> 0`. Alterar o preço exige perfil `GERENTE` ou `ADMIN` e gera auditoria.
+- **RN-22**: Novos cadastros de `Garcom` e `Cliente` exigem telefone com DDD e 10 ou 11 dígitos. Dados antigos persistidos sem telefone continuam carregáveis.
+- **RN-23**: `Produto` registra descrição e categoria (`PRATO`, `BEBIDA`, `SOBREMESA` ou `OUTRO`).
+- **RN-24**: Cliente vinculado a uma comanda acumula 1 ponto por real completo do total (arredondamento para baixo) somente após fechamento bem-sucedido. Comanda sem cliente não acumula pontos; não há resgate na v1.3.
 
 ### 4.2 Comanda
 
@@ -100,6 +104,14 @@ Identificadores: `UUID` para `Usuario`, `Cliente`, `Produto`, `Comanda`, `Pedido
 ### 4.4 Auditoria
 
 - **RN-14**: `AuditoriaLog` é imutável (sem setters, sem alteração, sem remoção) e registra quem, quando, entidade/ID, ação e resumo. É obrigatório para: abertura, fechamento e cancelamento de comanda, alteração de preço, registro e confirmação de pagamento, e inativação de mesa/produto/garçom.
+- O crédito de pontos após o fechamento também é registrado na auditoria.
+
+### 4.5 Acesso ao sistema
+
+- **RN-25**: A interface exige autenticação por login e senha antes de abrir o painel. Senhas têm pelo menos 8 caracteres e nunca são persistidas em texto puro; usar salt aleatório e derivação de chave resistente a força bruta.
+- **RN-26**: No primeiro acesso, quando nenhuma conta possui senha, um GERENTE ou ADMIN ativo define a senha inicial e entra no sistema. Depois, somente GERENTE/ADMIN autenticados podem criar usuários e definir/redefinir senhas. A recuperação local de senha do gerente exige execução manual explícita na máquina que contém os dados e não apaga registros.
+- **RN-27**: Login inexistente, senha inválida ou usuário inativo são recusados sem revelar qual dado falhou. As permissões de negócio permanecem validadas pelos serviços.
+- **RN-28**: O cadastro de um funcionário com perfil `GARCOM` cria, em uma única operação, o acesso e o vínculo funcional (matrícula, telefone e turno). A UI confirma a senha inicial antes de salvar e permite ao gerente redefini-la.
 
 ---
 
@@ -140,7 +152,7 @@ Violações lançam `AcessoNegadoException`. A verificação fica na camada de s
    - Opcional: `DatabaseConfig` e `JdbcComandaRepository`, lendo `DATABASE_URL`.
 5. `com.comandas.service`: `SessaoService`, `ComandaService`, `CatalogoService`, `RelatorioService`.
 6. `com.comandas.seed`: `DataSeeder` com massa realista (mesas livres, ocupadas e inativa; garçons em turnos; clientes com LGPD; cardápio; comandas abertas, fechadas e canceladas; logs iniciais).
-7. `com.comandas.ui`: GUI com barra superior (usuário/perfil ativo e seletor rápido de perfil), cards de mesas (`LIVRE`/`OCUPADA`/`INATIVA`), painel de detalhes da comanda com lançamento rápido de itens, ação de pagamento e fechamento, cancelamento com motivo obrigatório, aba de cadastros/inativação e aba de relatórios + log de auditoria. A UI não contém regras de negócio e exibe as mensagens das exceções de domínio.
+7. `com.comandas.ui`: GUI com login e primeiro acesso, barra superior com usuário autenticado e logout, cards de mesas (`LIVRE`/`OCUPADA`/`INATIVA`), painel de detalhes da comanda com lançamento rápido de itens, ação de pagamento e fechamento, cancelamento com motivo obrigatório, aba de cadastros/inativação e aba de relatórios + log de auditoria. A UI não contém regras de negócio e exibe as mensagens das exceções de domínio.
 8. Testes em `src/test/java` (JUnit 5), espelhando os pacotes.
 
 ### 6.2 Testes obrigatórios
@@ -155,6 +167,9 @@ Violações lançam `AcessoNegadoException`. A verificação fica na camada de s
 - Pagamento com valor divergente e pagamento cancelado após mudança de total.
 - Inativação de mesa com comanda `ABERTA` bloqueada.
 - Validação de CPF, e-mail único e consentimento LGPD.
+- Autenticação com senha correta/incorreta, proteção de credencial, telefone obrigatório em novos cadastros e persistência de perfil/categoria/pontos.
+- Cadastro atômico de funcionário `GARCOM`, validação de confirmação da senha na UI e inativação que também bloqueia o acesso.
+- Pontos de fidelidade concedidos uma única vez no fechamento e nunca antes dele.
 - Relatórios ignorando `CANCELADA` e agrupando por ID/matrícula (incluindo dois garçons com o mesmo nome).
 - Imutabilidade e geração do `AuditoriaLog` nas ações críticas.
 
@@ -171,12 +186,15 @@ Violações lançam `AcessoNegadoException`. A verificação fica na camada de s
 **Decisões já tomadas (alterar aqui se necessário):**
 
 - Build: **Maven**, Java 21.
-- GUI: **JavaFX** (sem dependências externas, coerente com "Java puro"), com visual próprio em cards, usando `Nimbus` ou estilização manual.
+- GUI: **JavaFX** com visual próprio em cards e CSS.
 - Testes: JUnit 5.
+- Persistência: arquivo JSON local em `data/comandas.json`; repositórios em memória durante a execução.
 - `Garcom` está sempre vinculado a um `Usuario` com perfil `GARCOM`.
 - Pagamento único, sem parcial e sem troco; valor igual ao total.
 - Comanda sem itens não pode ser fechada.
 - Cliente é opcional na comanda.
 - Faturamento considera apenas comandas `FECHADA`.
+- Fidelidade: 1 ponto por real completo, creditado no fechamento, sem resgate na v1.3.
+- Autenticação por senha habilitada; hash e salt são persistidos, nunca a senha em texto puro.
 
-**Fora de escopo na v1.2:** autenticação com senha, reabertura de comanda, pagamento parcial/dividido, gorjeta e taxa de serviço, impressão de cupom, estoque.
+**Fora de escopo na v1.3:** reabertura de comanda, pagamento parcial/dividido, gorjeta e taxa de serviço, impressão de cupom, estoque.

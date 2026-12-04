@@ -6,15 +6,32 @@ import java.util.UUID;
 
 public class Cliente {
     private final UUID id;
-    private final String nome, cpf, email;
+    private final String nome, cpf, telefone, email;
+    private int pontosFidelidade;
     private final boolean consentimentoLgpd;
     private final Instant dataConsentimento;
 
     public Cliente(String nome, String cpf, String email, boolean consentimentoLgpd) {
-        this(UUID.randomUUID(), nome, cpf, email, consentimentoLgpd, Instant.now());
+        this(UUID.randomUUID(), nome, cpf, "", email, consentimentoLgpd, Instant.now(), 0);
     }
 
     public Cliente(UUID id, String nome, String cpf, String email, boolean consentimentoLgpd, Instant dataConsentimento) {
+        this(id, nome, cpf, "", email, consentimentoLgpd, dataConsentimento, 0);
+    }
+
+    public Cliente(String nome, String cpf, String telefone, String email, boolean consentimentoLgpd) {
+        this(UUID.randomUUID(), nome, cpf, telefoneObrigatorio(telefone), email, consentimentoLgpd, Instant.now(), 0);
+    }
+
+    private static String telefoneObrigatorio(String telefone) {
+        String digitos = telefone == null ? "" : telefone.replaceAll("\\D", "");
+        if (digitos.length() < 10 || digitos.length() > 11)
+            throw new IllegalArgumentException("Telefone deve conter DDD e número (10 ou 11 dígitos).");
+        return digitos;
+    }
+
+    public Cliente(UUID id, String nome, String cpf, String telefone, String email, boolean consentimentoLgpd,
+                   Instant dataConsentimento, int pontosFidelidade) {
         this.id = Objects.requireNonNull(id);
         if (nome == null || nome.trim().isEmpty()) throw new IllegalArgumentException("Nome obrigatório.");
         if (cpf == null || !cpf.matches("\\d{11}") || !cpfValido(cpf))
@@ -24,9 +41,24 @@ public class Cliente {
         if (!consentimentoLgpd) throw new IllegalArgumentException("Consentimento LGPD é obrigatório.");
         this.nome = nome.trim();
         this.cpf = cpf;
+        this.telefone = validarTelefone(telefone);
         this.email = email.trim().toLowerCase();
         this.consentimentoLgpd = true;
         this.dataConsentimento = Objects.requireNonNull(dataConsentimento);
+        if (pontosFidelidade < 0) throw new IllegalArgumentException("Pontos de fidelidade não podem ser negativos.");
+        this.pontosFidelidade = pontosFidelidade;
+    }
+
+    private static String validarTelefone(String telefone) {
+        String digitos = telefone == null ? "" : telefone.replaceAll("\\D", "");
+        if (!digitos.isEmpty() && (digitos.length() < 10 || digitos.length() > 11))
+            throw new IllegalArgumentException("Telefone deve conter DDD e número (10 ou 11 dígitos).");
+        return digitos;
+    }
+
+    public synchronized void adicionarPontosFidelidade(int pontos) {
+        if (pontos < 0) throw new IllegalArgumentException("Pontos não podem ser negativos.");
+        pontosFidelidade = Math.addExact(pontosFidelidade, pontos);
     }
 
     private static boolean cpfValido(String cpf) {
@@ -55,6 +87,10 @@ public class Cliente {
         return cpf;
     }
 
+    public String getTelefone() {
+        return telefone;
+    }
+
     public String getEmail() {
         return email;
     }
@@ -65,5 +101,14 @@ public class Cliente {
 
     public Instant getDataConsentimento() {
         return dataConsentimento;
+    }
+
+    public synchronized int getPontosFidelidade() {
+        return pontosFidelidade;
+    }
+
+    @Override
+    public String toString() {
+        return nome;
     }
 }

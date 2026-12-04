@@ -55,7 +55,7 @@ public final class JsonDatabase {
         Map<UUID, Usuario> usuariosPorId = new HashMap<>();
         for (UsuarioDados item : dados.usuarios()) {
             Usuario usuario = new Usuario(UUID.fromString(item.id()), item.nome(), item.login(),
-                    PerfilUsuario.valueOf(item.perfil()), item.ativo());
+                    PerfilUsuario.valueOf(item.perfil()), item.ativo(), item.credencial());
             usuariosPorId.put(usuario.getId(), usuario);
         }
 
@@ -66,21 +66,25 @@ public final class JsonDatabase {
             mesasPorNumero.put(mesa.getNumero(), mesa);
         }
         for (GarcomDados item : dados.garcons()) {
-            garçons.salvar(new Garcom(item.matricula(), item.nome(), Turno.valueOf(item.turno()),
+            garçons.salvar(new Garcom(item.matricula(), item.nome(), item.telefone(), Turno.valueOf(item.turno()),
                     exigir(usuariosPorId, UUID.fromString(item.usuarioId()), "Usuário"), item.ativo()));
         }
 
         Map<UUID, Cliente> clientesPorId = new HashMap<>();
         for (ClienteDados item : dados.clientes()) {
-            Cliente cliente = new Cliente(UUID.fromString(item.id()), item.nome(), item.cpf(), item.email(),
-                    item.consentimentoLgpd(), Instant.parse(item.dataConsentimento()));
+            Cliente cliente = new Cliente(UUID.fromString(item.id()), item.nome(), item.cpf(), item.telefone(),
+                    item.email(), item.consentimentoLgpd(), Instant.parse(item.dataConsentimento()),
+                    item.pontosFidelidade());
             clientes.salvar(cliente);
             clientesPorId.put(cliente.getId(), cliente);
         }
 
         Map<UUID, Produto> produtosPorId = new HashMap<>();
         for (ProdutoDados item : dados.produtos()) {
-            Produto produto = new Produto(UUID.fromString(item.id()), item.nome(), new BigDecimal(item.preco()), item.ativo());
+            Produto produto = new Produto(UUID.fromString(item.id()), item.nome(),
+                    item.descricao() == null ? "" : item.descricao(),
+                    item.categoria() == null ? CategoriaProduto.OUTRO : CategoriaProduto.valueOf(item.categoria()),
+                    new BigDecimal(item.preco()), item.ativo());
             produtos.salvar(produto);
             produtosPorId.put(produto.getId(), produto);
         }
@@ -121,16 +125,19 @@ public final class JsonDatabase {
                            InMemoryClienteRepository clientes, InMemoryProdutoRepository produtos,
                            InMemoryComandaRepository comandas, InMemoryAuditoriaRepository auditoria) {
         List<UsuarioDados> usuariosDados = usuarios.stream().map(u -> new UsuarioDados(
-                u.getId().toString(), u.getNome(), u.getLogin(), u.getPerfil().name(), u.isAtivo())).toList();
+                u.getId().toString(), u.getNome(), u.getLogin(), u.getPerfil().name(), u.isAtivo(),
+                u.getCredencialPersistida())).toList();
         List<MesaDados> mesasDados = mesas.listar().stream().map(m ->
                 new MesaDados(m.getNumero(), m.getLocalizacao(), m.getCapacidade(), m.isAtivo())).toList();
         List<GarcomDados> garconsDados = garçons.listar().stream().map(g -> new GarcomDados(
-                g.getMatricula(), g.getNome(), g.getTurno().name(), g.getUsuario().getId().toString(), g.isAtivo())).toList();
+                g.getMatricula(), g.getNome(), g.getTelefone(), g.getTurno().name(),
+                g.getUsuario().getId().toString(), g.isAtivo())).toList();
         List<ClienteDados> clientesDados = clientes.listar().stream().map(c -> new ClienteDados(
-                c.getId().toString(), c.getNome(), c.getCpf(), c.getEmail(), c.isConsentimentoLgpd(),
-                c.getDataConsentimento().toString())).toList();
+                c.getId().toString(), c.getNome(), c.getCpf(), c.getTelefone(), c.getEmail(),
+                c.isConsentimentoLgpd(), c.getDataConsentimento().toString(), c.getPontosFidelidade())).toList();
         List<ProdutoDados> produtosDados = produtos.listar().stream().map(p -> new ProdutoDados(
-                p.getId().toString(), p.getNome(), p.getPreco().toPlainString(), p.isAtivo())).toList();
+                p.getId().toString(), p.getNome(), p.getDescricao(), p.getCategoria().name(),
+                p.getPreco().toPlainString(), p.isAtivo())).toList();
         List<ComandaDados> comandasDados = comandas.listar().stream().map(c -> new ComandaDados(
                 c.getId().toString(), c.getMesa().getNumero(), c.getGarcom().getMatricula(),
                 c.getCliente() == null ? null : c.getCliente().getId().toString(), c.getStatus().name(),
@@ -161,20 +168,20 @@ public final class JsonDatabase {
                         List<AuditoriaDados> auditoria) {
     }
 
-    private record UsuarioDados(String id, String nome, String login, String perfil, boolean ativo) {
+    private record UsuarioDados(String id, String nome, String login, String perfil, boolean ativo, String credencial) {
     }
 
     private record MesaDados(int numero, String localizacao, int capacidade, boolean ativo) {
     }
 
-    private record GarcomDados(String matricula, String nome, String turno, String usuarioId, boolean ativo) {
+    private record GarcomDados(String matricula, String nome, String telefone, String turno, String usuarioId, boolean ativo) {
     }
 
-    private record ClienteDados(String id, String nome, String cpf, String email, boolean consentimentoLgpd,
-                                String dataConsentimento) {
+    private record ClienteDados(String id, String nome, String cpf, String telefone, String email,
+                                boolean consentimentoLgpd, String dataConsentimento, int pontosFidelidade) {
     }
 
-    private record ProdutoDados(String id, String nome, String preco, boolean ativo) {
+    private record ProdutoDados(String id, String nome, String descricao, String categoria, String preco, boolean ativo) {
     }
 
     private record ComandaDados(String id, int mesaNumero, String garcomMatricula, String clienteId, String status,

@@ -6,6 +6,7 @@ import com.comandas.domain.model.*;
 import com.comandas.repository.*;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -101,8 +102,14 @@ public class ComandaService {
     public void fechar(UUID id) {
         sessao.exigir(PerfilUsuario.CAIXA, PerfilUsuario.GERENTE, PerfilUsuario.ADMIN);
         Comanda c = obter(id);
+        int pontos = c.getCliente() == null ? 0
+                : c.calcularTotal().setScale(0, RoundingMode.FLOOR).intValueExact();
         c.fechar();
         log(c, "FECHAMENTO", "Comanda fechada. Total " + c.calcularTotal());
+        if (c.getCliente() != null && pontos > 0) {
+            c.getCliente().adicionarPontosFidelidade(pontos);
+            log(c, "PONTOS_FIDELIDADE", pontos + " pontos acumulados para " + c.getCliente().getNome());
+        }
     }
 
     public void cancelar(UUID id, String motivo) {
