@@ -171,7 +171,7 @@ Violações lançam `AcessoNegadoException`. A verificação fica na camada de s
 **Decisões já tomadas (alterar aqui se necessário):**
 
 - Build: **Maven**, Java 21.
-- GUI: **Swing** (sem dependências externas, coerente com "Java puro"), com visual próprio em cards, usando `Nimbus` ou estilização manual.
+- GUI: **JavaFX** (sem dependências externas, coerente com "Java puro"), com visual próprio em cards, usando `Nimbus` ou estilização manual.
 - Testes: JUnit 5.
 - `Garcom` está sempre vinculado a um `Usuario` com perfil `GARCOM`.
 - Pagamento único, sem parcial e sem troco; valor igual ao total.

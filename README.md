@@ -1,25 +1,28 @@
 # Sistema de Comandas
 
-Aplicação demonstrativa Java com GUI Swing, domínio orientado a objetos e persistência local em JSON.
+Sistema de comandas JavaFX para operação do salão, com domínio orientado a objetos e persistência local em JSON.
 
 ## Requisitos e execução
 
 - JDK 17 ou superior (o projeto foi validado com JDK 21).
 - Windows: `./mvnw.cmd clean test`
 - Linux/macOS: `./mvnw clean test`
-- Iniciar a interface após compilar: `java -cp target/classes com.comandas.ui.SistemaComandasApp`
+- Iniciar a interface JavaFX: `./mvnw.cmd javafx:run` (Windows) ou `./mvnw javafx:run` (Linux/macOS)
 
 A GUI salva os dados em `data/comandas.json` dentro do diretório de execução do projeto. Na primeira inicialização, cria o arquivo com dados de demonstração; nas próximas, recupera cadastros, comandas, pedidos, pagamentos e auditoria. As alterações feitas pela interface são persistidas automaticamente, e o salvamento substitui o arquivo de forma atômica quando o sistema de arquivos permite. Repositórios em memória continuam sendo usados durante a execução; Jackson lê e grava o JSON local. JDBC não foi incluído.
 
-## Arquitetura
+## Interface
 
+O painel **Salão** prioriza o fluxo diário: mesas em cards com estados visuais, seleção da mesa, resumo da comanda, inclusão rápida de produtos e ações de pagamento. A aba **Gestão** reúne cardápio, cadastros, relatórios e auditoria e fica disponível para GERENTE/ADMIN. As permissões continuam validadas pelos serviços, não apenas pela interface.
+
+## Arquitetura
 ```text
 src/main/java/com/comandas/
 ├── domain/{enums,exception,model}  # estados, exceções e invariantes do domínio
 ├── repository                     # contratos, repositórios em memória e JsonDatabase
 ├── service                        # autorização, casos de uso, relatórios e auditoria
 ├── seed                           # massa de demonstração
-└── ui                             # interface Swing, sem regras de negócio
+└── ui                             # interface JavaFX e estilo CSS, sem regras de negócio
 src/test/java/com/comandas/service # testes de serviço e regras críticas
 ```
 
