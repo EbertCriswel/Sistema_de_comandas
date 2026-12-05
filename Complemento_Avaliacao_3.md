@@ -65,7 +65,7 @@ flowchart LR
     Admin --> UC4
     Admin --> UC5
     Admin --> UC6
-    Cliente -. "associação opcional; sem acesso direto" .-> UC7
+    Cliente -. "associação opcional sem acesso direto" .-> UC7
     UC2 -.-> UC7
     UC4 -. "crédito após fechamento" .-> UC7
 ```
@@ -275,8 +275,8 @@ sequenceDiagram
         CS->>ProdutoRepo: buscar(produtoId)
         CS->>Dom: adicionarItem(pedidoId, produto, quantidade)
         Note over Dom: Item congela o preço atual do produto
-        CS-->>UI: item adicionado; total recalculável
-    else mesa/garçom inválido ou mesa já ocupada
+        CS-->>UI: item adicionado e total atualizado sob demanda
+    else dados inválidos ou mesa ocupada
         CS-->>UI: rejeitar operação com erro de regra
     end
 ```
