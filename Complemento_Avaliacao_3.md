@@ -1,8 +1,11 @@
 # Complemento da Especificação — Avaliação 3
 
-**Sistema:** Sistema de Comandas  
-**Documento-base:** Especificação de Requisitos e Modelo de Dados — versão indicada no conteúdo: 1.2  
-**Finalidade:** complementar a especificação com os artefatos de análise e projeto solicitados na Avaliação 3.  
+**Sistema:** Sistema de Comandas
+
+**Documento-base:** Especificação de Requisitos e Modelo de Dados — versão indicada no conteúdo: 1.2
+
+**Finalidade:** complementar a especificação com os artefatos de análise e projeto solicitados na Avaliação 3.
+
 **Base da análise:** estrutura e código do repositório consultados nesta revisão. Os estados “Implementado”, “Parcial” e “Não implementado” descrevem o código observado; não representam garantia de funcionamento fora dos limites indicados.
 
 > Este arquivo é um complemento independente. O DOCX original não está presente no diretório do repositório, portanto seu conteúdo não foi sobrescrito. Antes da entrega, confira e padronize a versão: o nome do arquivo de origem informado anteriormente menciona 1.3, enquanto o título do conteúdo extraído indica 1.2.
@@ -434,4 +437,3 @@ Os quadros abaixo documentam a organização funcional observada na aplicação;
 4. **RF-26/RNF-04:** registrar que a autorização existe nos métodos operacionais protegidos, mas confirmar e corrigir os pontos de leitura direta identificados antes de afirmar proteção completa por serviço.
 5. **Status de testes:** evitar reutilizar como resultado atual a contagem ou aprovação histórica do DOCX; a suíte não foi executada durante esta complementação.
 6. **Protótipo e rastreabilidade:** manter nos artefatos visuais apenas fluxos existentes e vincular cada requisito a caso de uso, modelo/serviço e estado real.
-
